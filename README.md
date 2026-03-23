@@ -146,19 +146,19 @@ python3 scripts/digest.py --days 7
 Hourly topics:
 
 ```bash
-hermes cron add topic-monitor-hourly "0 * * * *" "cd /path/to/hermes-topic-monitor && python3 scripts/monitor.py --frequency hourly"
+hermes cron add topic-monitor-hourly "0 * * * *" "cd /home/hermes/hermes-topic-monitor && python3 scripts/monitor.py --frequency hourly"
 ```
 
 Daily topics:
 
 ```bash
-hermes cron add topic-monitor-daily "0 9 * * *" "cd /path/to/hermes-topic-monitor && python3 scripts/monitor.py --frequency daily"
+hermes cron add topic-monitor-daily "0 9 * * *" "cd /home/hermes/hermes-topic-monitor && python3 scripts/monitor.py --frequency daily"
 ```
 
 Weekly digest:
 
 ```bash
-hermes cron add topic-monitor-digest "0 9 * * 1" "cd /path/to/hermes-topic-monitor && python3 scripts/digest.py --days 7"
+hermes cron add topic-monitor-digest "0 9 * * 1" "cd /home/hermes/hermes-topic-monitor && python3 scripts/digest.py --days 7"
 ```
 
 ## State
