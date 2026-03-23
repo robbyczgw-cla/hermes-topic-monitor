@@ -1,0 +1,9 @@
+.data/
+.env
+config.json
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+.data-test/

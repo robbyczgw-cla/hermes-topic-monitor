@@ -1,0 +1,22 @@
+{
+  "topics": [
+    {
+      "id": "ai-safety",
+      "name": "AI Safety",
+      "query": "\"AI safety\" OR alignment OR evals",
+      "keywords": [
+        "policy",
+        "evaluation",
+        "open source",
+        "benchmark",
+        "incident"
+      ],
+      "frequency": "daily",
+      "importance_threshold": "MEDIUM",
+      "channels": [
+        "telegram"
+      ]
+    }
+  ]
+}
+
