@@ -1,6 +1,6 @@
 ---
 name: topic-monitor
-description: Proactive topic monitoring with AI importance scoring. Monitors web for topics on a schedule, scores findings HIGH/MEDIUM/LOW, delivers alerts via Hermes cron. Integrates with web-search-plus.
+description: Proactive topic monitoring with weighted scoring, rate limits, digests, and Hermes cron delivery.
 tags:
   - monitoring
   - research
@@ -12,80 +12,131 @@ tags:
 
 # Topic Monitor
 
-Topic Monitor is a Hermes skill repository for proactive web monitoring. It stores topic configuration in `~/.hermes/topic-monitor/config.json`, tracks seen findings in `~/.hermes/topic-monitor/data/seen_findings.json`, and records delivered alerts in `~/.hermes/topic-monitor/data/alert_history.jsonl`.
+Topic Monitor stores configuration in `~/.hermes/topic-monitor/config.json`, environment values in `~/.hermes/topic-monitor/.env`, seen-finding dedupe state in `~/.hermes/topic-monitor/data/seen_findings.json`, alert history in `~/.hermes/topic-monitor/data/alert_history.jsonl`, and daily rate-limit counters in `~/.hermes/topic-monitor/data/state.json`.
 
 ## Requirements
 
 - Python 3.8+
 - Hermes Agent with `hermes cron`
 - `web-search-plus` installed at `~/.hermes/plugins/web-search-plus/search.py` or available through `WEB_SEARCH_PLUS_PATH`
-- A configured search provider key for `web-search-plus`
-
-## Environment Variables
-
-- `TOPIC_MONITOR_TELEGRAM_ID`: Optional destination metadata for your Hermes gateway setup
-- `TOPIC_MONITOR_DATA_DIR`: Optional override for the base storage directory. Default: `~/.hermes/topic-monitor`
-- `WEB_SEARCH_PLUS_PATH`: Path to `web-search-plus` search script. Default: `~/.hermes/plugins/web-search-plus/search.py`
-- `SERPER_API_KEY`: Optional provider key passed through to `web-search-plus`
-- `TAVILY_API_KEY`: Optional provider key passed through to `web-search-plus`
-- `EXA_API_KEY`: Optional provider key passed through to `web-search-plus`
+- At least one configured provider key: `SERPER_API_KEY`, `TAVILY_API_KEY`, or `EXA_API_KEY`
 
 ## Setup
 
-1. Copy `.env.template` into your preferred secrets workflow and export the variables you need.
-2. Copy `config.example.json` to `~/.hermes/topic-monitor/config.json`, or create topics with:
+Interactive onboarding:
 
 ```bash
-python scripts/manage_topics.py add \
+python3 scripts/setup.py
+```
+
+Quick one-line topic creation:
+
+```bash
+python3 scripts/quick.py "AI Safety" --frequency daily --importance MEDIUM
+```
+
+Manual topic creation:
+
+```bash
+python3 scripts/manage_topics.py add \
   --name "AI Safety" \
   --query '"AI safety" OR alignment OR evals' \
-  --keywords 'policy,evaluation,benchmark,incident' \
+  --keywords 'policy,evaluation,benchmark,-clickbait' \
   --frequency daily \
   --importance-threshold MEDIUM \
-  --channels telegram
+  --channels telegram \
+  --context "Track meaningful policy, eval, and incident changes." \
+  --alert-on 'model_release,critical_cve,product_launch' \
+  --ignore-sources 'example.com' \
+  --boost-sources 'openai.com,anthropic.com'
 ```
 
-3. Validate one topic:
+## Scoring Model
 
-```bash
-python scripts/manage_topics.py test ai-safety --limit 5 --verbose
-```
+Each finding gets a weighted float score from `0.0` to `1.0`:
 
-4. Run the monitor manually:
+- `keyword_match`: `0.3`
+- `freshness`: `0.2`
+- `source_quality`: `0.2`
+- `alert_conditions`: `0.3`
 
-```bash
-python scripts/monitor.py --dry-run --verbose
-```
+Thresholds:
+
+- `HIGH`: `>= 0.8`
+- `MEDIUM`: `>= 0.6`
+- `LOW`: `>= 0.4`
+
+### Keyword Syntax
+
+- Standard keywords increase the keyword-match component.
+- Negative keywords use a leading `-`, for example `-clickbait`.
+- If a finding contains a negative keyword in its title or snippet, its score becomes `0.0` immediately.
+
+### Alert Conditions
+
+Valid `alert_on` condition names:
+
+- `model_release`
+- `price_change`
+- `patch_version`
+- `critical_cve`
+- `zero_day`
+- `funding_round`
+- `acquisition`
+- `product_launch`
+
+`price_change` only triggers when the detected percentage is greater than `10%`.
+
+### Source Controls
+
+- `ignore_sources`: domains skipped entirely
+- `boost_sources`: domains that receive a `+0.3` source-quality bonus
+
+## Rate Limiting And Quiet Hours
+
+- `max_alerts_per_day` limits all findings recorded in a UTC day
+- `max_alerts_per_topic_per_day` limits findings per topic per UTC day
+- `quiet_hours` uses `{"start":"HH:MM","end":"HH:MM"}`
+- During quiet hours, findings are still written to history but are not emitted for delivery
+
+## Frequency Filtering
+
+Use `monitor.py --frequency` to split cron schedules:
+
+- `python3 scripts/monitor.py --frequency hourly`
+- `python3 scripts/monitor.py --frequency daily`
+- `python3 scripts/monitor.py --frequency weekly`
+
+Hourly topics only run when `--frequency hourly` is passed.
 
 ## Hermes Cron Examples
 
-Deliver high-signal alerts every hour:
+Hourly topics:
 
 ```bash
-hermes cron add topic-monitor-alerts "0 * * * *" "cd /path/to/hermes-topic-monitor && python scripts/monitor.py"
+hermes cron add topic-monitor-hourly "0 * * * *" "cd /path/to/hermes-topic-monitor && python3 scripts/monitor.py --frequency hourly"
 ```
 
-Deliver a digest every Monday at 09:00 UTC:
+Daily topics:
 
 ```bash
-hermes cron add topic-monitor-digest "0 9 * * 1" "cd /path/to/hermes-topic-monitor && python scripts/digest.py --days 7"
+hermes cron add topic-monitor-daily "0 9 * * *" "cd /path/to/hermes-topic-monitor && python3 scripts/monitor.py --frequency daily"
 ```
 
-Run a single topic on a tighter schedule:
+Weekly digest:
 
 ```bash
-hermes cron add topic-monitor-ai "*/30 * * * *" "cd /path/to/hermes-topic-monitor && python scripts/monitor.py --topic ai-safety"
+hermes cron add topic-monitor-digest "0 9 * * 1" "cd /path/to/hermes-topic-monitor && python3 scripts/digest.py --days 7"
 ```
-
-`monitor.py` prints alert text directly to stdout so Hermes cron can hand it off to the configured delivery gateway.
 
 ## Commands
 
-- `python scripts/manage_topics.py list`
-- `python scripts/manage_topics.py add ...`
-- `python scripts/manage_topics.py edit <topic-id> ...`
-- `python scripts/manage_topics.py remove <topic-id>`
-- `python scripts/manage_topics.py test <topic-id> --limit 5`
-- `python scripts/monitor.py --dry-run --verbose --topic <topic-id>`
-- `python scripts/digest.py --days 7`
-
+- `python3 scripts/manage_topics.py list`
+- `python3 scripts/manage_topics.py add ...`
+- `python3 scripts/manage_topics.py edit <topic-id> ...`
+- `python3 scripts/manage_topics.py remove <topic-id>`
+- `python3 scripts/manage_topics.py test <topic-id> --limit 5`
+- `python3 scripts/quick.py "Topic Name" --frequency daily --importance MEDIUM`
+- `python3 scripts/setup.py`
+- `python3 scripts/monitor.py --dry-run --verbose --frequency hourly`
+- `python3 scripts/digest.py --days 7`

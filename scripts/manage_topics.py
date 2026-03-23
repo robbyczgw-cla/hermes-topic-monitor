@@ -37,6 +37,10 @@ def cmd_list(_: argparse.Namespace) -> int:
         print(f"  Frequency: {topic['frequency']}")
         print(f"  Threshold: {topic['importance_threshold']}")
         print(f"  Channels: {', '.join(topic['channels']) or '(none)'}")
+        print(f"  Context: {topic['context'] or '(none)'}")
+        print(f"  Alert On: {', '.join(topic['alert_on']) or '(none)'}")
+        print(f"  Ignore Sources: {', '.join(topic['ignore_sources']) or '(none)'}")
+        print(f"  Boost Sources: {', '.join(topic['boost_sources']) or '(none)'}")
     return 0
 
 
@@ -51,6 +55,10 @@ def cmd_add(args: argparse.Namespace) -> int:
             "frequency": args.frequency,
             "importance_threshold": args.importance_threshold,
             "channels": parse_keywords(args.channels or ""),
+            "context": args.context or "",
+            "alert_on": parse_keywords(args.alert_on or ""),
+            "ignore_sources": parse_keywords(args.ignore_sources or ""),
+            "boost_sources": parse_keywords(args.boost_sources or ""),
         }
     )
     if not topic["query"]:
@@ -84,6 +92,14 @@ def cmd_edit(args: argparse.Namespace) -> int:
         topic["importance_threshold"] = args.importance_threshold.upper()
     if args.channels is not None:
         topic["channels"] = parse_keywords(args.channels)
+    if args.context is not None:
+        topic["context"] = args.context
+    if args.alert_on is not None:
+        topic["alert_on"] = parse_keywords(args.alert_on)
+    if args.ignore_sources is not None:
+        topic["ignore_sources"] = parse_keywords(args.ignore_sources)
+    if args.boost_sources is not None:
+        topic["boost_sources"] = parse_keywords(args.boost_sources)
 
     normalized = ensure_topic(topic)
     topic.clear()
@@ -130,6 +146,8 @@ def cmd_test(args: argparse.Namespace) -> int:
         print(f"   URL: {result['url']}")
         print(f"   Published: {result.get('published_at') or 'unknown'}")
         print(f"   Source: {result.get('source') or 'Unknown'}")
+        if scored.get("alert_matches"):
+            print(f"   Alert conditions: {', '.join(scored['alert_matches'])}")
         print(f"   Why it matters: {scored['rationale']}")
     return 0
 
@@ -154,6 +172,10 @@ def build_parser() -> argparse.ArgumentParser:
     add_parser.add_argument("--frequency", default="daily", help="Topic frequency")
     add_parser.add_argument("--importance-threshold", default="MEDIUM", help="LOW, MEDIUM, or HIGH")
     add_parser.add_argument("--channels", default="telegram", help="Comma-separated channel labels")
+    add_parser.add_argument("--context", help="Optional topic context used as a monitoring hint")
+    add_parser.add_argument("--alert-on", help="Comma-separated alert condition names")
+    add_parser.add_argument("--ignore-sources", help="Comma-separated domains to skip entirely")
+    add_parser.add_argument("--boost-sources", help="Comma-separated domains to boost for source quality")
     add_parser.set_defaults(func=cmd_add)
 
     edit_parser = subparsers.add_parser("edit", help="Edit a topic")
@@ -164,6 +186,10 @@ def build_parser() -> argparse.ArgumentParser:
     edit_parser.add_argument("--frequency")
     edit_parser.add_argument("--importance-threshold", help="LOW, MEDIUM, or HIGH")
     edit_parser.add_argument("--channels", help="Comma-separated channel labels")
+    edit_parser.add_argument("--context")
+    edit_parser.add_argument("--alert-on", help="Comma-separated alert condition names")
+    edit_parser.add_argument("--ignore-sources", help="Comma-separated domains to skip entirely")
+    edit_parser.add_argument("--boost-sources", help="Comma-separated domains to boost for source quality")
     edit_parser.set_defaults(func=cmd_edit)
 
     remove_parser = subparsers.add_parser("remove", help="Remove a topic")
@@ -190,4 +216,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

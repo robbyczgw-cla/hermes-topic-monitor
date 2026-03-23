@@ -1,4 +1,13 @@
 {
+  "settings": {
+    "digest_day": "monday",
+    "digest_time": "09:00",
+    "max_alerts_per_day": 20,
+    "max_alerts_per_topic_per_day": 5,
+    "deduplication_window_hours": 168,
+    "quiet_hours": null,
+    "learning_enabled": false
+  },
   "topics": [
     {
       "id": "ai-safety",
@@ -9,14 +18,28 @@
         "evaluation",
         "open source",
         "benchmark",
-        "incident"
+        "incident",
+        "-clickbait"
       ],
       "frequency": "daily",
       "importance_threshold": "MEDIUM",
       "channels": [
         "telegram"
+      ],
+      "context": "Track meaningful AI safety research, policy, and incident updates.",
+      "alert_on": [
+        "model_release",
+        "critical_cve",
+        "product_launch"
+      ],
+      "ignore_sources": [
+        "example.com"
+      ],
+      "boost_sources": [
+        "openai.com",
+        "anthropic.com",
+        "deepmind.google"
       ]
     }
   ]
 }
-
