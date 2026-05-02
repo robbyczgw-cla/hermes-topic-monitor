@@ -19,6 +19,8 @@ Topic Monitor stores configuration in `~/.hermes/topic-monitor/config.json`, env
 - Python 3.8+
 - Hermes Agent with `hermes cron`
 - `web-search-plus` installed at `~/.hermes/plugins/web-search-plus/search.py` or available through `WEB_SEARCH_PLUS_PATH`
+
+See `references/web-search-plus-integration.md` for known bugs, provider routing notes, and integration details.
 - At least one configured provider key: `SERPER_API_KEY`, `TAVILY_API_KEY`, or `EXA_API_KEY`
 
 ## Setup
@@ -66,6 +68,38 @@ Thresholds:
 - `MEDIUM`: `>= 0.6`
 - `LOW`: `>= 0.4`
 
+### Signal Classes
+
+Before sending alerts, classify every finding. This is the main noise-control layer.
+
+- `must_alert`: official changelogs, security advisories, critical CVEs, zero-days, pricing/terms changes, breaking API changes, major model releases, acquisitions, product launches that match `alert_on`.
+- `digest_only`: opinion pieces, tutorials, benchmarks without a concrete release, repeated launch coverage, social reactions, newsletters, and low-urgency analysis.
+- `ignore`: SEO farms, thin reposts, duplicate syndicated articles, sales pages without new information, unrelated keyword collisions, or anything matching negative keywords.
+
+Delivery rule: `must_alert` can trigger immediate delivery if it passes threshold and rate limits. `digest_only` should be stored for the next digest unless explicitly requested. `ignore` should be deduped/stored only if useful for feedback debugging.
+
+### Source Trust Tiers
+
+Use source trust alongside `boost_sources`; don't rely on keyword density alone.
+
+- `tier_1`: official docs, vendor blogs, GitHub releases/issues, security advisories, standards bodies, package registries. Strong boost and high confidence.
+- `tier_2`: respected technical publications, analyst blogs, known domain experts, reputable newsletters. Moderate boost.
+- `tier_3`: forums, social media, aggregators, reposts, scraped news, unknown blogs. No boost unless corroborated by Tier 1/2.
+
+If a Tier 1 source has low keyword density but clearly matches a topic's intent, prefer it over a noisy Tier 3 item with many keywords.
+
+### Alert Message Shape
+
+Every delivered alert should answer these five points:
+
+- **What changed:** one sentence, concrete.
+- **Why it matters:** impact for Robby/Hermi/projects.
+- **Recommended action:** watch, read, update, patch, ignore, or escalate.
+- **Confidence:** high/medium/low with source reason.
+- **Dedupe note:** new source, update to existing story, or repeated coverage.
+
+Avoid sending naked link dumps. If the monitor cannot explain why the item matters, it belongs in a digest, not an alert.
+
 ### Keyword Syntax
 
 - Standard keywords increase the keyword-match component.
@@ -92,12 +126,20 @@ Valid `alert_on` condition names:
 - `ignore_sources`: domains skipped entirely
 - `boost_sources`: domains that receive a `+0.3` source-quality bonus
 
-## Rate Limiting And Quiet Hours
+## Rate Limiting, Quiet Hours, And Fatigue Control
 
 - `max_alerts_per_day` limits all findings recorded in a UTC day
 - `max_alerts_per_topic_per_day` limits findings per topic per UTC day
 - `quiet_hours` uses `{"start":"HH:MM","end":"HH:MM"}`
 - During quiet hours, findings are still written to history but are not emitted for delivery
+
+Recommended fatigue controls for future script upgrades:
+
+- Per-domain cooldown: don't alert repeatedly from the same source unless score increases materially.
+- Semantic cluster cooldown: group near-duplicates by normalized title/domain/story and suppress repeats.
+- Score improvement gate: alert repeated stories only if new score is at least `+0.15` above the last sent item.
+- Weekly suppressed-items summary: show what was muted so tuning remains visible.
+- Feedback log: append `useful`, `too_noisy`, `duplicate`, `too_late`, or `missed` ratings to `data/feedback.jsonl` and use it to tune weights.
 
 ## Frequency Filtering
 
@@ -106,6 +148,19 @@ Use `monitor.py --frequency` to split cron schedules:
 - `python3 scripts/monitor.py --frequency hourly`
 - `python3 scripts/monitor.py --frequency daily`
 - `python3 scripts/monitor.py --frequency weekly`
+
+## Agent Chronicle Feedback Loop
+
+Topic Monitor should feed Agent Chronicle only when an alert has narrative value, not for every RSS burp.
+
+Good Chronicle candidates:
+
+- A monitored topic changed Robby's/Hermi's priorities.
+- A repeated external signal became a real project thread.
+- A major source contradicted an existing assumption.
+- A watch item graduated into an action, skill patch, cron, or memory proposal.
+
+Chronicle can also feed Topic Monitor: recurring diary questions in `curiosity.md` or `threads.md` can become new monitored topics, but only when they need external change detection. Don't monitor static curiosities; that is how cron gardens become weed farms.
 
 Hourly topics only run when `--frequency hourly` is passed.
 

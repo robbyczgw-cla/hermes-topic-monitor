@@ -383,7 +383,11 @@ def search_web(query: str, limit: int = 10, verbose: bool = False) -> Tuple[List
             if verbose:
                 errors.append("search output was not valid JSON")
             continue
-        return extract_results(payload), None
+        results = extract_results(payload)
+        if results:
+            return results, None
+        if verbose:
+            errors.append("search returned valid JSON but no extractable results")
     error = " | ".join(err for err in errors if err) or None
     return [], error
 
